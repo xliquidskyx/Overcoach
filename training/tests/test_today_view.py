@@ -1,9 +1,10 @@
 import pytest
 from django.urls import reverse
-from pytest_django.asserts import assertContains
+from pytest_django.asserts import assertContains, assertNotContains
 
 pytestmark = pytest.mark.django_db
 TODAY_URL = reverse("training:today")
+START_URL = reverse("training:start_session")
 
 
 def test_profile_without_block_shows_empty_state(client, make_user, make_profile):
@@ -68,3 +69,27 @@ def test_returns_unfinished_planned_session(client, logged_in_cycle, make_sessio
     assert response.context["session"].planned_day == day
     assert response.context["day"] is None
     assertContains(response, day.name)
+
+
+def test_day_state_shows_start_button(client, logged_in_cycle):
+    response = client.get(TODAY_URL)
+
+    assertContains(response, f'action="{START_URL}"')
+
+
+def test_empty_state_shows_start_button(client, make_user, make_profile):
+    user = make_user()
+    make_profile(user=user)
+    client.force_login(user)
+
+    response = client.get(TODAY_URL)
+
+    assertContains(response, f'action="{START_URL}"')
+
+
+def test_session_state_hides_start_button(client, logged_in_cycle, make_session):
+    make_session(user=logged_in_cycle["user"], planned_day=logged_in_cycle["day1"])
+
+    response = client.get(TODAY_URL)
+
+    assertNotContains(response, f'action="{START_URL}"')

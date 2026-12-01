@@ -586,3 +586,31 @@ day_detail has one context key, day, and never renders without it (404 instead).
 - `cancel_session`: deleting an unfinished session without sets, planned for next week. Until then, a workout started by mistake cannot be finished (no sets) and blocks a new one (entry 41); the only way out is the admin.
 - A view for editing a finished session (adding, changing and deleting sets). `log_set` already accepts finished sessions, and `Max` numbering already handles deleted sets.
 - The POST views for start, set and finish, and HTMX for the set form.
+
+## 43. Starting a workout from the "today" page: `start_session_view`
+
+**Date:** 2026-12-01
+
+**Decision:** the first POST view of the workout flow. `start_session_view` (`training:start_session`, `/trainings/sessions/start/`) calls `start_session(request.user)` from entry 41 and redirects to `training:today`. The view stays thin: the service decides which day to start, so the form sends only the CSRF token and there is no `planned_day` in the request that a user could change.
+
+- **POST only (`require_POST`).** Starting a session changes state, so a GET (a typed URL, a link preview, a browser prefetch) must not create one. A logged-in GET gets 405 with `Allow: POST`.
+- **`login_required` is the outer decorator.** Decorators are applied bottom-up when the function is defined, but run top-down on a request, so the outer one runs first. Authentication is checked before the method: an anonymous request is redirected to login whatever its method, and gets no information about the endpoint (no 405).
+- **No profile → onboarding**, the same `has_profile` check as in `today`. The button is not shown to such a user, but a POST can be sent without the page, so the view checks it itself.
+- **No `try/except`.** `start_session` catches the `IntegrityError` of a double submit internally and returns the existing session (entry 41), so nothing reaches the view.
+- **`created` is ignored; always Post/Redirect/Get.** A new session and an already running one end the same way: a redirect to `today`, which shows the session in progress (entry 40). Refreshing the page after the start does not resend the form. A message such as "workout already in progress" is not needed yet, because `today` hides the start button while a session is open.
+- **The view has no template and no context**, so its docstring describes its responses instead of context keys.
+
+**The start button in `today.html`:** a `<form method="post">` with `{% csrf_token %}` in two of the three states: under the exercise list of the next planned day ("Start workout"), and in the empty state ("Start off-plan workout", entry 41). It is not shown while a session is open. The form appears twice in the template; it will be moved to an include only if a third place needs it.
+
+**Alternatives considered:**
+
+- `require_POST` as the outer decorator: an anonymous GET would get 405 instead of a login redirect.
+- Sending `planned_day` in the form: the view would have to validate a value the service already computes.
+- Different redirects for `created=True` and `False`: both cases should show the same page.
+
+**Tests:** `training/tests/test_start_session_view.py`: a POST starts a session on day 1 of `logged_in_cycle` and redirects to `today`; a second POST keeps the same session (same `pk`, so a view that replaced the session would fail); a logged-in GET gets 405 with `Allow: POST` and creates nothing; an anonymous POST and an anonymous GET are both redirected to login (the GET test is the only one that fails if the decorators are swapped); a user without a block gets an off-plan session; `follow=True` shows "In progress" with `session` set and `day` `None` on `today`; a user without a profile is redirected to onboarding. The URL is reversed in a fixture, so before the route existed every test failed on its own with `NoReverseMatch` instead of breaking collection. Three tests in `test_today_view.py` check the button by its `action` attribute, not by its text, so a button outside the form or pointing elsewhere would fail: it is shown in the day state and the empty state and hidden in the session state. The test client skips CSRF checks, so the CSRF token was checked by hand in the browser (403 without it). Every view test was checked by breaking the code on purpose (each decorator, their order, `redirect` → `render`, the form in the session state). The tests and the view were written by the author; the template change and the view's docstring by Claude, reviewed by the author.
+
+**Deferred:**
+
+- The POST views for logging a set and finishing a session, and HTMX for the set form.
+- `cancel_session` (entry 42).

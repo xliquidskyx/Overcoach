@@ -13,7 +13,7 @@
       {% endif %}
     </p>
     <p>Started {{ session.started_at|date:"d.m.Y H:i" }}</p>
-    {# Wired up with finish_session and the session view (25.11). #}
+    {# Continue and Finish get wired up with the log_set and finish_session views. #}
     <div class="session-actions">
       <button type="button" disabled>Continue</button>
       <button type="button" disabled>Finish</button>
@@ -21,7 +21,15 @@
   {% elif day %}
     <h1><a href="{% url 'training:day_detail' day.pk %}">{{ day.name }}</a></h1>
     {% include "training/_exercise_list.html" %}
+    <form method="post" action="{% url 'training:start_session' %}">
+      {% csrf_token %}
+      <button type="submit">Start workout</button>
+    </form>
   {% else %}
     <p>You have no active plan.</p>
+    <form method="post" action="{% url 'training:start_session' %}">
+      {% csrf_token %}
+      <button type="submit">Start off-plan workout</button>
+    </form>
   {% endif %}
 {% endblock %}
